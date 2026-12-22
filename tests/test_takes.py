@@ -18,13 +18,13 @@ def test_scheduled_layer_mixes_both_takes_half_a_period_apart() -> None:
         machine_id="NOTWHITE",
         name="Brownish White",
         layers=[
-            MachineLayer(url_a="/tmp/a.flac", url_b="/tmp/b.flac", stretch=1, period=39.0),
-            MachineLayer(url_a="/tmp/seamless.mp3", url_b="/tmp/seamless-b.mp3"),
+            MachineLayer(url_a="staged/a.flac", url_b="staged/b.flac", stretch=1, period=39.0),
+            MachineLayer(url_a="staged/seamless.mp3", url_b="staged/seamless-b.mp3"),
         ],
     )
     args = build_ffmpeg_args(machine, [1.0, 1.0])
     inputs = [args[i + 1] for i, arg in enumerate(args) if arg == "-i"]
-    assert inputs == ["/tmp/a.flac", "/tmp/b.flac", "/tmp/seamless.mp3"]
+    assert inputs == ["staged/a.flac", "staged/b.flac", "staged/seamless.mp3"]
     graph = args[args.index("-filter_complex") + 1]
     assert "[1:a]volume=1.000,adelay=19500:all=1[b0]" in graph
     assert "amix=inputs=3" in graph

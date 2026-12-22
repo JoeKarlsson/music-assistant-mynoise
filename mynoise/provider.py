@@ -369,10 +369,16 @@ class MyNoiseProvider(MusicProvider):
             tempfile.mkdtemp, prefix="mynoise-", dir=self.mass.runtime_path
         )
         try:
-            machine.layers = [
-                await self._stage_layer(layer, gain, staging_dir, use_variant_b=use_variant_b)
-                for layer, gain in zip(layers, gains, strict=True)
-            ]
+            # all layers at once: one after another, a machine waited for 20
+            # downloads and 20 ffmpeg runs before its first sound
+            machine.layers = list(
+                await asyncio.gather(
+                    *(
+                        self._stage_layer(layer, gain, staging_dir, use_variant_b=use_variant_b)
+                        for layer, gain in zip(layers, gains, strict=True)
+                    )
+                )
+            )
             async for chunk in stream_machine(
                 machine,
                 gains,
@@ -468,7 +474,10 @@ class MyNoiseProvider(MusicProvider):
         :param layer: The layer to stage, with its CFG stretch.
         :param staging_dir: The private temp dir of this playback.
         """
-        takes = [await self._download_take(url, staging_dir) for url in (layer.url_a, layer.url_b)]
+        takes = await asyncio.gather(
+            self._download_take(layer.url_a, staging_dir),
+            self._download_take(layer.url_b, staging_dir),
+        )
         staged = [take for take in takes if take is not None]
         if len(staged) != 2:
             self.logger.warning(
@@ -476,9 +485,9 @@ class MyNoiseProvider(MusicProvider):
             )
             return None
         try:
-            durations = [await _probe_duration(take) for take in staged]
+            durations = await asyncio.gather(*(_probe_duration(take) for take in staged))
             period = schedule_period(durations[0], durations[1], layer.stretch)
-            padded = [await _pad_take(take, period) for take in staged]
+            padded = await asyncio.gather(*(_pad_take(take, period) for take in staged))
         except OSError, ValueError, AudioError:
             self.logger.warning(
                 "Could not pad the takes of myNoise layer %s, looping one take",
